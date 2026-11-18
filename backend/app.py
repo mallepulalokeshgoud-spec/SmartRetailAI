@@ -32,12 +32,425 @@ app.secret_key = os.environ.get("SMARTRETAIL_SECRET_KEY", "change-this-developme
 
 # Authentication pages are intentionally kept inside this file so the existing
 # inline-template application does not depend on the empty templates directory.
-AUTH_CSS = """<style>body{margin:0;background:#f3f6fb;font-family:Arial,sans-serif;color:#172033}.auth-wrap{max-width:430px;margin:7vh auto;padding:28px;background:#fff;border-radius:14px;box-shadow:0 8px 30px #17203318}.auth-wrap h1{margin-top:0}.auth-wrap label{display:block;margin:15px 0 6px;font-weight:600}.auth-wrap input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:7px}.auth-wrap button{width:100%;margin-top:20px;padding:12px;background:#2563eb;color:white;border:0;border-radius:7px;font-weight:bold;cursor:pointer}.auth-wrap a{color:#2563eb}.auth-msg{padding:10px;background:#eff6ff;border-radius:7px;margin:10px 0}.auth-error{color:#b91c1c}.auth-success{color:#15803d}</style>"""
+# ==========================================================
+# SMARTRETAIL AI - AUTHENTICATION DESIGN
+# ==========================================================
 
-REGISTER_HTML = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>SmartRetail AI - Register</title>""" + AUTH_CSS + """</head><body><main class='auth-wrap'><h1>Create account</h1><p>Start managing your retail inventory with SmartRetail AI.</p>{% with messages=get_flashed_messages() %}{% for message in messages %}<div class='auth-msg'>{{ message }}</div>{% endfor %}{% endwith %}<form method='post'><label>Full name</label><input name='name' required maxlength='80' autocomplete='name'><label>Email</label><input type='email' name='email' required maxlength='254' autocomplete='email'><label>Password</label><input type='password' name='password' required minlength='8' autocomplete='new-password'><button type='submit'>Create account</button></form><p>Already registered? <a href='/login'>Log in</a></p></main></body></html>"""
+AUTH_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-LOGIN_HTML = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>SmartRetail AI - Login</title>""" + AUTH_CSS + """</head><body><main class='auth-wrap'><h1>Welcome back</h1><p>Log in to your SmartRetail AI account.</p>{% with messages=get_flashed_messages() %}{% for message in messages %}<div class='auth-msg'>{{ message }}</div>{% endfor %}{% endwith %}<form method='post'><label>Email</label><input type='email' name='email' required autocomplete='email'><label>Password</label><input type='password' name='password' required autocomplete='current-password'><button type='submit'>Log in</button></form><p>New to SmartRetail AI? <a href='/register'>Create an account</a></p></main></body></html>"""
+* { box-sizing: border-box; }
 
+body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: 'Inter', Arial, sans-serif;
+    background: #080f20;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 25px;
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 1050px;
+    min-height: 620px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #111c33;
+    border: 1px solid #263653;
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 25px 80px rgba(0,0,0,.4);
+}
+
+.auth-left {
+    padding: 55px 45px;
+    background: linear-gradient(145deg,#123b80,#0752a5,#0879a8);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.brand {
+    font-size: 25px;
+    font-weight: 800;
+}
+
+.brand span { color: #67e8f9; }
+
+.left-content h1 {
+    font-size: 38px;
+    line-height: 1.2;
+}
+
+.left-content p {
+    color: #dbeafe;
+    line-height: 1.8;
+    font-size: 15px;
+}
+
+.features { margin-top: 35px; }
+
+.feature {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin: 20px 0;
+    color: #e0f2fe;
+    font-size: 14px;
+}
+
+.feature-icon {
+    width: 35px;
+    height: 35px;
+    background: rgba(255,255,255,.15);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.left-footer {
+    color: #bfdbfe;
+    font-size: 12px;
+}
+
+.auth-right {
+    padding: 55px 50px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.auth-right h2 {
+    font-size: 30px;
+    margin: 0 0 10px;
+}
+
+.subtitle {
+    color: #94a3b8;
+    font-size: 14px;
+    margin-bottom: 28px;
+}
+
+.auth-msg {
+    background: #263b5e;
+    color: #dbeafe;
+    padding: 12px;
+    border-radius: 9px;
+    margin-bottom: 18px;
+    font-size: 13px;
+}
+
+.auth-form label {
+    display: block;
+    margin: 17px 0 8px;
+    color: #dbeafe;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.input-wrap { position: relative; }
+
+.auth-form input {
+    width: 100%;
+    padding: 14px;
+    background: #0b1529;
+    border: 1px solid #33445f;
+    border-radius: 9px;
+    outline: none;
+    color: white;
+    font-size: 14px;
+}
+
+.auth-form input:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56,189,248,.12);
+}
+
+.password-input { padding-right: 52px !important; }
+
+.toggle-password {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 19px;
+    padding: 5px;
+}
+
+.submit-btn {
+    width: 100%;
+    margin-top: 27px;
+    padding: 15px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(90deg,#2563eb,#0891b2);
+    color: white;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.submit-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(37,99,235,.3);
+}
+
+.auth-switch {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 13px;
+    margin-top: 25px;
+}
+
+.auth-switch a {
+    color: #38bdf8;
+    text-decoration: none;
+    font-weight: 700;
+}
+
+@media(max-width:750px) {
+    .auth-container { grid-template-columns: 1fr; }
+    .auth-left { padding: 30px; }
+    .left-content h1 { font-size: 27px; }
+    .auth-right { padding: 35px 25px; }
+}
+</style>
+"""
+
+
+AUTH_SCRIPT = """
+<script>
+function togglePassword(inputId, buttonId) {
+    const input = document.getElementById(inputId);
+    const button = document.getElementById(buttonId);
+
+    if (input.type === "password") {
+        input.type = "text";
+        button.textContent = "🙈";
+        button.setAttribute("aria-label", "Hide password");
+    } else {
+        input.type = "password";
+        button.textContent = "👁";
+        button.setAttribute("aria-label", "Show password");
+    }
+}
+</script>
+"""
+
+
+REGISTER_HTML = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartRetail AI - Register</title>
+""" + AUTH_CSS + """
+</head>
+<body>
+
+<div class="auth-container">
+
+<section class="auth-left">
+
+<div class="brand">SmartRetail <span>AI.</span></div>
+
+<div class="left-content">
+
+<h1>Smarter Retail.<br>Better Decisions.</h1>
+
+<p>
+Take control of your retail business with intelligent
+demand forecasting, inventory management and stockout prediction.
+</p>
+
+<div class="features">
+<div class="feature"><div class="feature-icon">📊</div>AI Demand Forecasting</div>
+<div class="feature"><div class="feature-icon">📦</div>Smart Inventory Management</div>
+<div class="feature"><div class="feature-icon">⚡</div>Stockout Risk Detection</div>
+<div class="feature"><div class="feature-icon">📈</div>Restock Recommendations</div>
+</div>
+
+</div>
+
+<div class="left-footer">© 2026 SmartRetail AI. All rights reserved.</div>
+
+</section>
+
+
+<section class="auth-right">
+
+<h2>Create Account</h2>
+
+<p class="subtitle">
+Join SmartRetail AI and manage your retail business smarter.
+</p>
+
+{% with messages = get_flashed_messages() %}
+{% for message in messages %}
+<div class="auth-msg">{{ message }}</div>
+{% endfor %}
+{% endwith %}
+
+<form method="POST" class="auth-form">
+
+<label>Full Name</label>
+<input type="text" name="name"
+placeholder="Enter your full name"
+maxlength="80" autocomplete="name" required>
+
+<label>Email Address</label>
+<input type="email" name="email"
+placeholder="Enter your email"
+maxlength="254" autocomplete="email" required>
+
+<label>Password</label>
+
+<div class="input-wrap">
+
+<input type="password" name="password"
+id="registerPassword"
+class="password-input"
+placeholder="Create a password"
+minlength="8" autocomplete="new-password" required>
+
+<button type="button"
+class="toggle-password"
+id="registerToggle"
+onclick="togglePassword('registerPassword','registerToggle')"
+aria-label="Show password">👁</button>
+
+</div>
+
+<button type="submit" class="submit-btn">
+Create Account →
+</button>
+
+</form>
+
+<div class="auth-switch">
+Already have an account?
+<a href="{{ url_for('login') }}">Log In</a>
+</div>
+
+</section>
+</div>
+
+""" + AUTH_SCRIPT + """
+
+</body>
+</html>
+"""
+
+
+LOGIN_HTML = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartRetail AI - Login</title>
+""" + AUTH_CSS + """
+</head>
+<body>
+
+<div class="auth-container">
+
+<section class="auth-left">
+
+<div class="brand">SmartRetail <span>AI.</span></div>
+
+<div class="left-content">
+
+<h1>Welcome Back<br>to Smarter Retail.</h1>
+
+<p>
+Your intelligent retail management platform is ready.
+Monitor demand, predict stockouts and make better inventory decisions.
+</p>
+
+<div class="features">
+<div class="feature"><div class="feature-icon">🤖</div>Machine Learning Predictions</div>
+<div class="feature"><div class="feature-icon">📊</div>Business Insights</div>
+<div class="feature"><div class="feature-icon">📦</div>Inventory & Restock Analysis</div>
+</div>
+
+</div>
+
+<div class="left-footer">© 2026 SmartRetail AI. All rights reserved.</div>
+
+</section>
+
+
+<section class="auth-right">
+
+<h2>Welcome Back!</h2>
+
+<p class="subtitle">
+Log in to continue to your SmartRetail AI dashboard.
+</p>
+
+{% with messages = get_flashed_messages() %}
+{% for message in messages %}
+<div class="auth-msg">{{ message }}</div>
+{% endfor %}
+{% endwith %}
+
+<form method="POST" class="auth-form">
+
+<label>Email Address</label>
+
+<input type="email" name="email"
+placeholder="Enter your registered email"
+autocomplete="email" required>
+
+<label>Password</label>
+
+<div class="input-wrap">
+
+<input type="password" name="password"
+id="loginPassword"
+class="password-input"
+placeholder="Enter your password"
+autocomplete="current-password" required>
+
+<button type="button"
+class="toggle-password"
+id="loginToggle"
+onclick="togglePassword('loginPassword','loginToggle')"
+aria-label="Show password">👁</button>
+
+</div>
+
+<button type="submit" class="submit-btn">
+Log In →
+</button>
+
+</form>
+
+<div class="auth-switch">
+Don't have an account?
+<a href="{{ url_for('register') }}">Create Account</a>
+</div>
+
+</section>
+</div>
+
+""" + AUTH_SCRIPT + """
+
+</body>
+</html>
+"""
 
 
 # ==================================================
