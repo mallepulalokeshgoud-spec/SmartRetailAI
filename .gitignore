@@ -15,8 +15,6 @@ venv/
 # Unused models
 models/decision_tree_model.pkl
 models/decision_tree_features.pkl
-models/hist_gradient_boosting_model.pkl
-models/hist_gradient_boosting_features.pkl
 
 # ZIP backups
 *.zip
