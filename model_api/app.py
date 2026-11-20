@@ -11,11 +11,11 @@ from flask_swagger_ui import get_swaggerui_blueprint
 BASE_DIR = Path(__file__).resolve().parents[1]
 
 DATA_PATH = BASE_DIR / "dataset" / "processed_data.csv"
-MODEL_PATH = BASE_DIR / "models" / "tuned_hist_gradient_boosting_model.pkl"
-FEATURE_PATH = BASE_DIR / "models" / "tuned_model_features.pkl"
+MODEL_PATH = BASE_DIR / "models" / "demand_forecasting_model.pkl"
+FEATURE_PATH = BASE_DIR / "models" / "model_features.pkl"
 
 # --------------------------------------------------
-# LOAD MODEL AND DATA
+# LOAD RANDOM FOREST MODEL AND DATA
 # --------------------------------------------------
 
 model = joblib.load(MODEL_PATH)
@@ -62,7 +62,8 @@ app.register_blueprint(
 def home():
     return jsonify({
         "status": "success",
-        "message": "SmartRetail AI Model API is running"
+        "message": "SmartRetail AI Model API is running",
+        "model": "RandomForestRegressor"
     })
 
 
@@ -74,8 +75,8 @@ def home():
 def health():
     return jsonify({
         "status": "healthy",
-        "message": "Model loaded successfully",
-        "model": "HistGradientBoostingRegressor"
+        "message": "Random Forest model loaded successfully",
+        "model": "RandomForestRegressor"
     })
 
 
@@ -287,7 +288,7 @@ def openapi():
             "title": "SmartRetail AI Demand Forecasting API",
             "description": (
                 "API for retail product demand forecasting "
-                "using a trained HistGradientBoostingRegressor model."
+                "using a trained RandomForestRegressor model."
             ),
             "version": "1.0.0"
         },
@@ -345,7 +346,7 @@ def openapi():
                     "summary": "Predict future product demand",
                     "description": (
                         "Predict demand for a selected store and item "
-                        "for up to 30 future days."
+                        "for up to 30 future days using Random Forest."
                     ),
                     "requestBody": {
                         "required": True,

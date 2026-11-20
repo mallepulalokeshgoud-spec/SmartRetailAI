@@ -12,15 +12,11 @@ venv/
 *.sqlite
 *.sqlite3
 
-# Large unused model
-models/demand_forecasting_model.pkl
-
 # Unused models
 models/decision_tree_model.pkl
 models/decision_tree_features.pkl
 models/hist_gradient_boosting_model.pkl
 models/hist_gradient_boosting_features.pkl
-models/model_features.pkl
 
 # ZIP backups
 *.zip
@@ -31,5 +27,6 @@ models/model_features.pkl
 # Local code backups
 *.backup
 
+# Datasets
 dataset/train.csv
 dataset/feature_engineered_data.csv
