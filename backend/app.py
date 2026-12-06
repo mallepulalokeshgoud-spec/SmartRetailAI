@@ -576,8 +576,30 @@ def initialize_inventory_db():
 
 
 def current_user_id():
-    return session.get("user_id")
+    """Return the shared no-login account used by this single-user deployment."""
+    with get_inventory_connection() as connection:
+        user = connection.execute(
+            "SELECT id FROM users ORDER BY id LIMIT 1"
+        ).fetchone()
 
+        if user is None:
+            cursor = connection.execute(
+                "INSERT INTO users(name, email, password_hash, created_at) VALUES(?,?,?,?)",
+                (
+                    "SmartRetail User",
+                    "smartretail-no-login@local.invalid",
+                    generate_password_hash(os.urandom(32).hex()),
+                    datetime.now().isoformat(timespec="seconds")
+                )
+            )
+            user_id = cursor.lastrowid
+        else:
+            user_id = user["id"]
+
+    session["user_id"] = user_id
+    if not session.get("data_source"):
+        session["data_source"] = "kaggle"
+    return user_id
 
 def active_data_source():
     return session.get("data_source", "kaggle")
@@ -589,28 +611,9 @@ def source_is_manager():
 
 @app.before_request
 def require_login():
-    allowed = {"login", "register", "static"}
-    if request.endpoint in allowed or request.endpoint is None:
-        return None
-    if not current_user_id():
-        if request.path.startswith("/api/"):
-            return jsonify({"error": "Please log in to continue."}), 401
-        return redirect(url_for("login", next=request.path))
-
-    user_data_only = (
-        request.path in {"/stores", "/products-sales", "/bulk-import"}
-        or request.path.startswith("/bulk/")
-        or request.path in {"/api/stores", "/api/store-products", "/api/sales"}
-        or request.path.startswith("/api/stores/")
-        or request.path in {"/bulk/products", "/bulk/sales"}
-    )
-    if user_data_only and not source_is_manager():
-        if request.path.startswith("/api/") or request.path.startswith("/bulk/"):
-            return jsonify({"error": "Switch to My User Data mode to manage or upload your own stores, products and sales."}), 403
-        flash("Store, product and sales management is available in My User Data mode.")
-        return redirect(url_for("home"))
+    # SmartRetail AI is running in single-user, no-login mode.
+    current_user_id()
     return None
-
 
 @app.after_request
 def add_account_bar(response):
@@ -631,9 +634,9 @@ def add_account_bar(response):
                 # Store/product/sales management belongs only to User Data mode.
                 manager_links = ("<a href='/stores'>Manage Stores</a><a href='/products-sales'>Products &amp; Sales</a>"
                                  "<a href='/bulk-import'>Upload CSV / Excel</a>") if source_is_manager() else ""
-                panel = ("<section class='sr-account-panel'><div class='sr-account-name'>Signed in as <b>" + name + "</b></div>"
+                panel = ("<section class='sr-account-panel'><div class='sr-account-name'>SMARTRETAIL AI</div>"
                          + selector + manager_links +
-                         "<a class='sr-logout' href='/logout'>Log out</a></section>")
+                         "</section>")
                 anchor = '<a href="/restock" class="nav-item" data-page="/restock">Restock Recommendations</a>'
                 if anchor in body:
                     body = body.replace(anchor, anchor + panel, 1)
@@ -647,9 +650,9 @@ def add_account_bar(response):
                 body = body.replace("</head>", css + "</head>", 1)
             elif "sr-account-panel" not in body:
                 manager_links = ("<a href='/stores'>Manage Stores</a><a href='/products-sales'>Products &amp; Sales</a><a href='/bulk-import'>Upload CSV / Excel</a>") if source_is_manager() else ""
-                top = ("<div class='sr-topbar'><span class='sr-brand'>SmartRetail AI <small>Signed in as " + name + "</small></span>"
+                top = ("<div class='sr-topbar'><span class='sr-brand'>SmartRetail AI</span>"
                        "<div class='sr-top-source'>Data source " + selector + "</div>"
-                       "<nav><a href='/'>Dashboard</a>" + manager_links + "<a class='logout' href='/logout'>Log out</a></nav></div>")
+                       "<nav><a href='/'>Dashboard</a>" + manager_links + "</nav></div>")
                 css = ("<style>.sr-topbar{position:sticky;top:0;z-index:9999;background:#172554;color:#fff;padding:12px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:0 3px 14px #0f172a20;font:14px Arial;flex-wrap:wrap}"
                        ".sr-brand{font-size:17px;font-weight:700}.sr-brand small{display:block;font-size:11px;font-weight:400;color:#cbd5e1;margin-top:3px}"
                        ".sr-top-source{display:flex;align-items:center;gap:8px;color:#cbd5e1}.sr-topbar select{padding:8px 10px;border-radius:7px;border:0;background:#fff;color:#172033}"
@@ -786,68 +789,24 @@ body:has(.container),body:has(.wrap){background:radial-gradient(ellipse at 85% 0
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    if current_user_id():
-        return redirect(url_for("choose_data_source"))
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        email = request.form.get("email", "").strip().lower()
-        password = request.form.get("password", "")
-        if not name or not email or len(password) < 8:
-            flash("Enter your name and email, and use a password of at least 8 characters.")
-            return render_template_string(REGISTER_HTML), 400
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-            flash("Enter a valid email address.")
-            return render_template_string(REGISTER_HTML), 400
-        try:
-            with get_inventory_connection() as connection:
-                cursor = connection.execute(
-                    "INSERT INTO users(name,email,password_hash,created_at) VALUES(?,?,?,?)",
-                    (name, email, generate_password_hash(password), datetime.now().isoformat(timespec="seconds"))
-                )
-                user_id = cursor.lastrowid
-                # The first account adopts existing unowned inventory from the original single-user app.
-                user_count = connection.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-                if user_count == 1:
-                    connection.execute("UPDATE inventory SET user_id=? WHERE user_id IS NULL", (user_id,))
-            session.clear()
-            session["user_id"] = user_id
-            session["user_name"] = name
-            return redirect(url_for("choose_data_source"))
-        except sqlite3.IntegrityError:
-            flash("An account with this email already exists. Please log in.")
-            return render_template_string(REGISTER_HTML), 409
-    return render_template_string(REGISTER_HTML)
-
+    return redirect(url_for("home"))
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if current_user_id():
-        return redirect(url_for("home"))
-    if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        password = request.form.get("password", "")
-        with get_inventory_connection() as connection:
-            user = connection.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-        if user and check_password_hash(user["password_hash"], password):
-            session.clear()
-            session["user_id"] = user["id"]
-            session["user_name"] = user["name"]
-            return redirect(url_for("choose_data_source"))
-        flash("Incorrect email or password.")
-        return render_template_string(LOGIN_HTML), 401
-    return render_template_string(LOGIN_HTML)
-
+    return redirect(url_for("home"))
 
 @app.route("/choose-data-source", methods=["GET", "POST"])
 def choose_data_source():
-    if request.method == "POST":
-        data = request.get_json(silent=True) or request.form
-        source = str(data.get("source", "kaggle")).lower()
-        if source not in ("kaggle", "manager"):
-            return jsonify({"error": "Choose Kaggle or User Data."}), 400
-        session["data_source"] = source
-        return redirect(url_for("home")) if not request.is_json else jsonify({"message": "Data source selected.", "source": source})
-    return render_template_string("""<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Select Data - SmartRetail AI</title><style>body{font-family:Arial;background:#f3f6fb;margin:0;color:#172033}.box{max-width:650px;margin:10vh auto;background:white;padding:32px;border-radius:14px;box-shadow:0 5px 25px #0001}.choices{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:25px}.choice{padding:25px;border:2px solid #dbeafe;border-radius:12px;background:#f8fbff;cursor:pointer;text-align:left}.choice:hover{border-color:#2563eb}.choice h2{margin:0 0 10px;color:#1d4ed8}.choice p{color:#64748b;line-height:1.5}@media(max-width:600px){.choices{grid-template-columns:1fr}}</style></head><body><main class='box'><h1>Select your data source</h1><p>Choose which dataset SmartRetail AI should use across the Dashboard, Demand Forecasting, Stockout Analysis, Manager Inventory and Restock Recommendations.</p><div class='choices'><form method='post'><input type='hidden' name='source' value='kaggle'><button class='choice'><h2>Kaggle Dataset</h2><p>Use the historical retail dataset and trained ML model.</p></button></form><form method='post'><input type='hidden' name='source' value='manager'><button class='choice'><h2>My User Data</h2><p>Use only the stores, products, sales and inventory created in your account.</p></button></form></div></main></body></html>""")
+    if request.method == "GET":
+        return redirect(url_for("home"))
+    data = request.get_json(silent=True) or request.form
+    source = str(data.get("source", "kaggle")).lower()
+    if source not in ("kaggle", "manager"):
+        return jsonify({"error": "Choose Kaggle or User Data."}), 400
+    session["data_source"] = source
+    return redirect(url_for("home")) if not request.is_json else jsonify({
+        "message": "Data source selected.", "source": source
+    })
 
 
 @app.route("/select-data-source", methods=["POST"])
@@ -862,8 +821,7 @@ def set_data_source():
 
 @app.route("/logout")
 def logout():
-    session.clear()
-    return redirect(url_for("login"))
+    return redirect(url_for("home"))
 
 STORE_HTML = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>SmartRetail AI - Stores</title>
 <style>body{font-family:Arial,sans-serif;background:#f3f6fb;color:#172033;margin:0}.wrap{max-width:900px;margin:35px auto;padding:20px}.card{background:white;padding:24px;border-radius:12px;box-shadow:0 5px 20px #17203312;margin-bottom:20px}input{padding:11px;border:1px solid #cbd5e1;border-radius:6px;margin:6px 8px 6px 0}button{padding:11px 16px;border:0;border-radius:6px;background:#2563eb;color:white;cursor:pointer}.delete{background:#dc2626}.muted{color:#64748b}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}.msg{padding:10px;background:#eff6ff;border-radius:6px;margin:10px 0}</style></head><body>
@@ -4083,11 +4041,18 @@ def dashboard_api():
         if source_is_manager():
             products, errors = build_user_restock_data()
             with get_inventory_connection() as connection:
-                total_products = connection.execute("SELECT COUNT(*) FROM store_products WHERE user_id=?", (current_user_id(),)).fetchone()[0]
+                product_counts = connection.execute("""
+                    SELECT COUNT(DISTINCT LOWER(TRIM(p.name))), COUNT(*)
+                    FROM store_products p
+                    JOIN stores s ON s.id = p.store_id
+                    WHERE p.user_id = ? AND s.user_id = ?
+                """, (current_user_id(), current_user_id())).fetchone()
                 sales_dates = connection.execute("SELECT COUNT(DISTINCT sale_date) FROM sales WHERE user_id=?", (current_user_id(),)).fetchone()[0]
+            total_products = int(product_counts[0] or 0)
+            inventory_records = int(product_counts[1] or 0)
             summary = {
-                "total_products": int(total_products),
-                "inventory_records": int(total_products),
+                "total_products": total_products,
+                "inventory_records": inventory_records,
                 "pending_inventory": 0,
                 "high_risk": sum(1 for x in products if x["risk"] == "HIGH"),
                 "medium_risk": sum(1 for x in products if x["risk"] == "MEDIUM"),
@@ -4101,11 +4066,14 @@ def dashboard_api():
         report_df = prepare_dashboard_data()
         live_products, errors = build_live_restock_data()
         records = get_inventory_records()
-        total_products = int(len(report_df))
-        covered_items = len({int(item["item_id"]) for item in records})
+        # Count distinct products represented in saved inventory, not rows in
+        # the forecast report (which may contain multiple rows per product).
+        total_products = len({int(item["item_id"]) for item in records})
+        covered_items = total_products
         summary = {
-            "total_products": total_products, "inventory_records": len(records),
-            "pending_inventory": max(0, total_products - covered_items),
+            "total_products": total_products,
+            "inventory_records": len(records),
+            "pending_inventory": max(0, int(report_df["product"].nunique()) - covered_items),
             "high_risk": sum(1 for item in live_products if item["risk"] == "HIGH"),
             "medium_risk": sum(1 for item in live_products if item["risk"] == "MEDIUM"),
             "low_risk": sum(1 for item in live_products if item["risk"] == "LOW"),
@@ -5240,7 +5208,7 @@ INVENTORY_HTML = """
 <!DOCTYPE html>
 
 <html lang="en">
-
+    
 <head>
 
 <meta charset="UTF-8">
